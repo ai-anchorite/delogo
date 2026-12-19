@@ -1,7 +1,12 @@
 {
   "title": "Delogo",
-  "description": "",
-  "icon": "icon.png",
-  "links": [],
+  "description": "Remove static logos and watermarks from locally owned videos using ProPainter flow-guided video inpainting — windowed, shot-aware, 4K-friendly, audio-preserving.",
+  "icon": "icon.gif",
+  "links": [
+    {
+      "title": "Upstream Repository",
+      "value": "https://github.com/QuantumWars/propainter-delogo"
+    }
+  ],
   "posts": []
 }

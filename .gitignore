@@ -1,2 +1,10 @@
 node_modules
 .DS_Store
+app
+uploads
+outputs
+work
+logs
+__pycache__
+*.pyc
+.pytest_cache

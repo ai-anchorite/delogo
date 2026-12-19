@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ProPainter Delogo Studio</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <rect x="3" y="4" width="18" height="16" rx="3"/>
+            <rect x="13" y="7" width="5" height="4" rx="1" stroke-dasharray="2 1.5"/>
+            <path d="M7 15l3-3 2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <h1>ProPainter Delogo</h1>
+          <p class="subtitle">Windowed, shot-aware video watermark removal</p>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist">
+        <button class="nav-tab active" data-view="studio" role="tab" aria-selected="true">
+          Studio Editor
+        </button>
+        <button class="nav-tab" data-view="queue" role="tab" aria-selected="false">
+          Batch &amp; Queue <span id="queue-badge" class="badge hidden">0</span>
+        </button>
+        <button class="nav-tab" data-view="compare" role="tab" aria-selected="false">
+          Before / After
+        </button>
+      </nav>
+
+      <div class="hw-pill" id="hw-pill" title="Detected hardware backend">
+        <span class="dot" id="hw-dot"></span>
+        <span id="hw-text">Detecting hardware...</span>
+      </div>
+    </header>
+
+    <!-- Warning banner if ProPainter weights missing -->
+    <div id="setup-banner" class="banner warning hidden"></div>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-area">
+      <!-- ==================== VIEW 1: STUDIO EDITOR ==================== -->
+      <section id="view-studio" class="view active">
+        <div class="studio-grid">
+          <!-- Left Column: Canvas, Loader, Timeline -->
+          <div class="stage-column">
+            <!-- Source Loader Bar -->
+            <div class="card source-bar">
+              <div class="source-actions">
+                <label class="btn btn-primary btn-sm" for="file-upload-input">
+                  Upload Video
+                </label>
+                <input id="file-upload-input" type="file" accept="video/*" hidden />
+                <button class="btn btn-secondary btn-sm" id="btn-browse-source">
+                  Browse Local File
+                </button>
+                <div class="path-input-group">
+                  <input
+                    id="source-path-input"
+                    type="text"
+                    placeholder="Or paste local video path (ideal for large 4K clips)..."
+                    autocomplete="off"
+                  />
+                  <button class="btn btn-ghost btn-sm" id="btn-load-path">Load</button>
+                </div>
+              </div>
+              <div id="video-meta-strip" class="meta-strip hidden">
+                <span class="meta-chip" id="meta-filename"></span>
+                <span class="meta-chip" id="meta-res"></span>
+                <span class="meta-chip" id="meta-fps"></span>
+                <span class="meta-chip" id="meta-dur"></span>
+                <span class="meta-chip" id="meta-audio"></span>
+                <span class="meta-chip" id="meta-size"></span>
+                <button class="meta-chip action-chip hidden" id="btn-apply-smart">
+                  Apply 4K / Long-Clip Preset
+                </button>
+              </div>
+            </div>
+
+            <!-- Interactive Frame Canvas -->
+            <div class="card canvas-card" id="drop-zone">
+              <div class="canvas-toolbar">
+                <div class="toolbar-group">
+                  <span class="toolbar-label">Snap Box:</span>
+                  <button class="chip-btn" data-snap="tl" title="Top-Left corner">TL</button>
+                  <button class="chip-btn" data-snap="tr" title="Top-Right corner">TR</button>
+                  <button class="chip-btn" data-snap="bl" title="Bottom-Left corner">BL</button>
+                  <button class="chip-btn" data-snap="br" title="Bottom-Right corner">BR</button>
+                  <button class="chip-btn" data-snap="clear" title="Clear logo box">Clear</button>
+                </div>
+                <div class="toolbar-group">
+                  <label class="toggle-inline" title="Show dashed ProPainter context padding window">
+                    <input type="checkbox" id="toggle-show-window" checked />
+                    <span>Context Window</span>
+                  </label>
+                  <span class="window-stat" id="window-stat-badge">Draw a box over the logo</span>
+                </div>
+              </div>
+
+              <div class="canvas-stage" id="canvas-stage">
+                <div class="empty-stage" id="empty-stage">
+                  <div class="empty-icon">
+                    <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                      <polyline points="17 8 12 3 7 8"/>
+                      <line x1="12" y1="3" x2="12" y2="15"/>
+                    </svg>
+                  </div>
+                  <h3>Drop a video here or browse locally</h3>
+                  <p>Click and drag directly on the video frame to box the static logo or watermark.</p>
+                  <div class="empty-buttons">
+                    <label class="btn btn-primary" for="file-upload-input">Upload Video</label>
+                    <button class="btn btn-secondary" id="btn-browse-empty">Browse Local Drive</button>
+                  </div>
+                </div>
+                <canvas id="frame-canvas" class="hidden"></canvas>
+                <div id="frame-loading" class="frame-loading hidden">Extracting frame...</div>
+              </div>
+
+              <!-- Box Pixel Coordinates Bar -->
+              <div class="coords-bar">
+                <div class="coord-field">
+                  <label for="box-x">X</label>
+                  <input id="box-x" type="number" min="0" value="0" />
+                </div>
+                <div class="coord-field">
+                  <label for="box-y">Y</label>
+                  <input id="box-y" type="number" min="0" value="0" />
+                </div>
+                <div class="coord-field">
+                  <label for="box-w">W</label>
+                  <input id="box-w" type="number" min="0" value="0" />
+                </div>
+                <div class="coord-field">
+                  <label for="box-h">H</label>
+                  <input id="box-h" type="number" min="0" value="0" />
+                </div>
+                <div class="nudge-group" title="Expand or shrink box margin on all sides">
+                  <span class="toolbar-label">Margin:</span>
+                  <button class="chip-btn" id="btn-box-shrink">-4px</button>
+                  <button class="chip-btn" id="btn-box-grow">+4px</button>
+                  <button class="chip-btn" id="btn-box-grow12">+12px</button>
+                </div>
+                <div class="legend-group">
+                  <span class="legend-item"><i class="swatch red"></i> Logo Box</span>
+                  <span class="legend-item"><i class="swatch cyan"></i> Context Window</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Timeline Scrubber, Scene Cuts & Trim Bar -->
+            <div class="card timeline-card">
+              <div class="timeline-header">
+                <div class="timeline-time">
+                  <strong id="time-display">00:00.0</strong>
+                  <span class="muted">/</span>
+                  <span id="duration-display" class="muted">00:00.0</span>
+                  <span id="frame-num-display" class="muted mono">(frame 0)</span>
+                </div>
+                <div class="timeline-jumps">
+                  <button class="chip-btn" data-jump="0.01">Start</button>
+                  <button class="chip-btn" data-jump="0.25">25%</button>
+                  <button class="chip-btn" data-jump="0.50">50%</button>
+                  <button class="chip-btn" data-jump="0.75">75%</button>
+                  <button class="chip-btn" data-jump="0.95">95%</button>
+                </div>
+              </div>
+
+              <div class="scrubber-wrap">
+                <div id="scene-markers" class="scene-markers"></div>
+                <div id="kf-markers" class="kf-markers"></div>
+                <div id="trim-highlight" class="trim-highlight hidden"></div>
+                <input id="timeline-slider" type="range" min="0" max="100" step="0.05" value="0" disabled />
+              </div>
+
+              <!-- Mask Keyframes Bar (Moving / Jumping / Intermittent Watermarks) -->
+              <div class="kf-row">
+                <div class="kf-controls">
+                  <span class="toolbar-label" title="Track watermarks that jump or glide across the screen over time">
+                    Mask Keyframes:
+                  </span>
+                  <div class="segmented segmented-xs" id="kf-mode-seg" title="Transition from this keyframe to the next">
+                    <button class="seg-btn active" data-kfmode="step" title="Hold position until next keyframe, then jump">Step</button>
+                    <button class="seg-btn" data-kfmode="linear" title="Smoothly glide/interpolate to next keyframe">Glide</button>
+                    <button class="seg-btn" data-kfmode="off" title="Disable masking until next keyframe (passthrough)">Off</button>
+                  </div>
+                  <button class="chip-btn chip-accent" id="btn-kf-add" title="Add or update a mask keyframe at the current timestamp">
+                    + Keyframe
+                  </button>
+                  <button class="chip-btn" id="btn-kf-add-off" title="Insert a No-Logo (Off) keyframe at the current timestamp">
+                    + Skip Here
+                  </button>
+                  <button class="chip-btn hidden" id="btn-kf-prev" title="Jump to previous keyframe">◀</button>
+                  <button class="chip-btn hidden" id="btn-kf-next" title="Jump to next keyframe">▶</button>
+                  <button class="chip-btn hidden" id="btn-kf-clear" title="Clear all keyframes and use a single static box">Clear</button>
+                </div>
+                <span id="kf-status-hint" class="muted small">Static single box (add keyframes for moving/jumping logos)</span>
+              </div>
+              <div id="kf-list" class="kf-list hidden"></div>
+
+              <div class="trim-row">
+                <div class="trim-inputs">
+                  <span class="toolbar-label">Clip Range (Optional Trim):</span>
+                  <label class="mini-field">
+                    <span>In (s)</span>
+                    <input id="trim-start" type="number" min="0" step="0.1" placeholder="0.0" />
+                  </label>
+                  <button class="chip-btn" id="btn-set-in" title="Set trim start to current playhead">Set In</button>
+                  <label class="mini-field">
+                    <span>Out (s)</span>
+                    <input id="trim-end" type="number" min="0" step="0.1" placeholder="Full" />
+                  </label>
+                  <button class="chip-btn" id="btn-set-out" title="Set trim end to current playhead">Set Out</button>
+                  <button class="chip-btn" id="btn-clear-trim">Full Clip</button>
+                </div>
+                <div id="scene-summary" class="scene-summary muted">
+                  Scene cuts not scanned yet
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Active Job Strip (visible when a job is running/recent) -->
+            <div id="mini-progress-card" class="card mini-progress hidden">
+              <div class="mini-progress-top">
+                <div class="mini-progress-title">
+                  <span class="status-dot" id="mini-status-dot"></span>
+                  <strong id="mini-job-name">Running...</strong>
+                  <span class="muted" id="mini-job-msg"></span>
+                </div>
+                <div class="mini-progress-actions">
+                  <span class="mono" id="mini-job-pct">0%</span>
+                  <button class="btn btn-ghost btn-xs" id="btn-mini-open-queue">Details</button>
+                  <button class="btn btn-danger btn-xs hidden" id="btn-mini-cancel">Cancel</button>
+                  <button class="btn btn-primary btn-xs hidden" id="btn-mini-compare">Compare</button>
+                </div>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" id="mini-progress-fill" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Controls Sidebar -->
+          <aside class="controls-column">
+            <div class="controls-scroll">
+              <!-- Quick Presets -->
+              <div class="card control-card">
+                <div class="card-title-row">
+                  <h3>Performance Preset</h3>
+                </div>
+                <div class="preset-grid">
+                  <button class="preset-btn active" data-preset="balanced">
+                    <strong>Balanced</strong>
+                    <span>Native · 500f</span>
+                  </button>
+                  <button class="preset-btn" data-preset="4k_fast">
+                    <strong>4K Fast</strong>
+                    <span>0.5× · RAFT 12</span>
+                  </button>
+                  <button class="preset-btn" data-preset="low_vram">
+                    <strong>Low VRAM</strong>
+                    <span>0.5× · 200f · Sub 30</span>
+                  </button>
+                  <button class="preset-btn" data-preset="max_quality">
+                    <strong>Max Quality</strong>
+                    <span>1.0× · CRF 14</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Card 1: Resizing & Processing Scale -->
+              <div class="card control-card">
+                <div class="card-title-row">
+                  <h3>Resizing &amp; Processing Scale</h3>
+                </div>
+
+                <div class="field-block">
+                  <div class="field-header">
+                    <label for="proc-scale">Inpaint Processing Scale</label>
+                    <span class="value-pill" id="proc-scale-val">1.00×</span>
+                  </div>
+                  <div class="segmented" id="proc-scale-presets">
+                    <button class="seg-btn active" data-scale="1.0">1.0× Native</button>
+                    <button class="seg-btn" data-scale="0.75">0.75×</button>
+                    <button class="seg-btn" data-scale="0.5">0.5× 4K</button>
+                    <button class="seg-btn" data-scale="0.35">0.35× Fast</button>
+                  </div>
+                  <input id="proc-scale" type="range" min="0.25" max="1.0" step="0.05" value="1.0" />
+                  <p class="field-hint" id="proc-scale-hint">
+                    Downscales only the ProPainter crop window, then composites back at full native resolution.
+                  </p>
+                </div>
+
+                <div class="field-block">
+                  <div class="field-header">
+                    <label for="pad">Context Window Padding</label>
+                    <span class="value-pill" id="pad-val">160 px</span>
+                  </div>
+                  <input id="pad" type="range" min="32" max="400" step="8" value="160" />
+                  <p class="field-hint">Surrounding pixels kept for temporal flow matching (cyan dashed box).</p>
+                </div>
+
+                <div class="divider"></div>
+
+                <div class="field-block">
+                  <div class="field-header">
+                    <label>Final Output Video Resize</label>
+                    <span class="value-pill muted-pill" id="output-res-preview">Keep Native</span>
+                  </div>
+                  <div class="segmented" id="output-resize-mode">
+                    <button class="seg-btn active" data-mode="native">Native</button>
+                    <button class="seg-btn" data-mode="1080p">1080p</button>
+                    <button class="seg-btn" data-mode="720p">720p</button>
+                    <button class="seg-btn" data-mode="scale">Scale %</button>
+                    <button class="seg-btn" data-mode="custom">Custom</button>
+                  </div>
+                  <div id="output-resize-scale-wrap" class="sub-inputs hidden">
+                    <div class="field-header">
+                      <label for="output-resize-scale">Output Scale Factor</label>
+                      <span class="value-pill" id="output-resize-scale-val">50%</span>
+                    </div>
+                    <input id="output-resize-scale" type="range" min="0.25" max="1.0" step="0.05" value="0.5" />
+                  </div>
+                  <div id="output-resize-custom-wrap" class="sub-inputs two-col hidden">
+                    <label class="mini-field">
+                      <span>Width</span>
+                      <input id="output-resize-w" type="number" min="64" step="2" placeholder="1920" />
+                    </label>
+                    <label class="mini-field">
+                      <span>Height</span>
+                      <input id="output-resize-h" type="number" min="64" step="2" placeholder="Auto" />
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Card 2: Chunking & Long-Video Batching -->
+              <div class="card control-card">
+                <div class="card-title-row">
+                  <h3>Long-Clip Chunking &amp; Memory</h3>
+                  <button class="btn btn-ghost btn-xs" id="btn-scan-scenes" title="Detect scene cuts and plan chunks">
+                    Preview Cuts
+                  </button>
+                </div>
+
+                <div class="field-block">
+                  <div class="field-header">
+                    <label for="chunk-size">Max Frames per Chunk</label>
+                    <span class="value-pill" id="chunk-size-val">500 f</span>
+                  </div>
+                  <input id="chunk-size" type="range" min="50" max="1000" step="25" value="500" />
+                  <p class="field-hint" id="chunk-estimate">
+                    Splits long clips into shot-aligned chunks so VRAM stays bounded.
+                  </p>
+                </div>
+
+                <div class="field-block">
+                  <div class="field-header">
+                    <label for="scene-threshold">Scene-Cut Sensitivity</label>
+                    <span class="value-pill" id="scene-threshold-val">0.30</span>
+                  </div>
+                  <input id="scene-threshold" type="range" min="0.10" max="0.60" step="0.02" value="0.30" />
+                  <p class="field-hint">Lower detects more cuts so bright shots never bleed into dark shots.</p>
+                </div>
+
+                <div class="field-block">
+                  <div class="field-header">
+                    <label for="subvideo-length">ProPainter Sub-Video Length</label>
+                    <span class="value-pill" id="subvideo-length-val">50 f</span>
+                  </div>
+                  <input id="subvideo-length" type="range" min="20" max="120" step="5" value="50" />
+                  <p class="field-hint">GPU memory window per pass. Lower (25–35) if you hit VRAM limits.</p>
+                </div>
+              </div>
+
+              <!-- Card 3: Mask & Compositing -->
+              <div class="card control-card">
+                <div class="card-title-row">
+                  <h3>Mask &amp; Compositing</h3>
+                </div>
+
+                <div class="two-col">
+                  <div class="field-block">
+                    <div class="field-header">
+                      <label for="mask-dilation">Mask Dilation</label>
+                      <span class="value-pill" id="mask-dilation-val">8 px</span>
+                    </div>
+                    <input id="mask-dilation" type="range" min="0" max="32" step="1" value="8" />
+                  </div>
+                  <div class="field-block">
+                    <div class="field-header">
+                      <label for="feather">Edge Feather</label>
+                      <span class="value-pill" id="feather-val">4 px</span>
+                    </div>
+                    <input id="feather" type="range" min="0" max="20" step="1" value="4" />
+                  </div>
+                </div>
+
+                <div class="field-block">
+                  <div class="field-header">
+                    <label for="soften">Patch Soften (σ)</label>
+                    <span class="value-pill" id="soften-val">2.5</span>
+                  </div>
+                  <input id="soften" type="range" min="0" max="8" step="0.25" value="2.5" />
+                  <p class="field-hint">Gaussian blur on synthesized patch to match defocused backgrounds &amp; kill grain sparkle.</p>
+                </div>
+
+                <div class="toggle-row">
+                  <label class="switch-label">
+                    <input type="checkbox" id="flat-black" checked />
+                    <span>Flat-Black Passthrough</span>
+                  </label>
+                  <span class="field-hint-inline">Preserves pure black fades &amp; end cards</span>
+                </div>
+                <div id="flat-black-thresholds" class="two-col sub-inputs">
+                  <label class="mini-field">
+                    <span>Mean Luma &lt;</span>
+                    <input id="black-mean" type="number" min="0" max="50" step="0.5" value="8.0" />
+                  </label>
+                  <label class="mini-field">
+                    <span>Std Luma &lt;</span>
+                    <input id="black-std" type="number" min="0" max="50" step="0.5" value="10.0" />
+                  </label>
+                </div>
+              </div>
+
+              <!-- Card 4: Advanced Engine & Encoding -->
+              <details class="card control-card accordion">
+                <summary class="accordion-summary">
+                  <h3>ProPainter Speed &amp; Output Encoding</h3>
+                  <span class="chevron">▾</span>
+                </summary>
+                <div class="accordion-body">
+                  <div class="field-block">
+                    <div class="field-header">
+                      <label for="raft-iter">RAFT Flow Iterations</label>
+                      <span class="value-pill" id="raft-iter-val">20</span>
+                    </div>
+                    <input id="raft-iter" type="range" min="4" max="30" step="1" value="20" />
+                    <p class="field-hint">12 is ~23% faster with nearly identical visual quality.</p>
+                  </div>
+
+                  <div class="two-col">
+                    <div class="field-block">
+                      <div class="field-header">
+                        <label for="neighbor-length">Neighbor Frames</label>
+                        <span class="value-pill" id="neighbor-length-val">8</span>
+                      </div>
+                      <input id="neighbor-length" type="range" min="4" max="20" step="2" value="8" />
+                    </div>
+                    <div class="field-block">
+                      <div class="field-header">
+                        <label for="ref-stride">Ref Stride</label>
+                        <span class="value-pill" id="ref-stride-val">12</span>
+                      </div>
+                      <input id="ref-stride" type="range" min="4" max="30" step="2" value="12" />
+                    </div>
+                  </div>
+
+                  <div class="divider"></div>
+
+                  <div class="two-col">
+                    <div class="field-block">
+                      <div class="field-header">
+                        <label for="crf">x264 Quality (CRF)</label>
+                        <span class="value-pill" id="crf-val">16</span>
+                      </div>
+                      <input id="crf" type="range" min="0" max="32" step="1" value="16" />
+                    </div>
+                    <div class="field-block">
+                      <label for="encode-preset" class="select-label">x264 Preset</label>
+                      <select id="encode-preset">
+                        <option value="ultrafast">ultrafast</option>
+                        <option value="veryfast">veryfast</option>
+                        <option value="fast">fast</option>
+                        <option value="medium">medium</option>
+                        <option value="slow" selected>slow (recommended)</option>
+                        <option value="veryslow">veryslow</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="field-block">
+                    <label for="output-dir" class="select-label">Output Folder</label>
+                    <div class="path-input-group">
+                      <input id="output-dir" type="text" placeholder="Default: outputs/" />
+                      <button class="btn btn-ghost btn-sm" id="btn-browse-outdir">Browse</button>
+                    </div>
+                  </div>
+
+                  <div class="two-col">
+                    <label class="mini-field">
+                      <span>Filename Suffix</span>
+                      <input id="output-suffix" type="text" value=".delogo" />
+                    </label>
+                    <div class="toggles-col">
+                      <label class="switch-label">
+                        <input type="checkbox" id="fp16" checked />
+                        <span>FP16 Half Precision</span>
+                      </label>
+                      <label class="switch-label">
+                        <input type="checkbox" id="keep-temp" />
+                        <span>Keep Temp Work Dir</span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </details>
+            </div>
+
+            <!-- Sticky Action Footer -->
+            <div class="action-footer">
+              <div class="action-row-secondary">
+                <button class="btn btn-secondary" id="btn-test-preview" title="Run a fast 3-second test clip centered on the current playhead">
+                  Test 3s Clip
+                </button>
+                <button class="btn btn-secondary" id="btn-stage-batch" title="Add this clip &amp; box to the Batch Stager">
+                  + Add to Batch
+                </button>
+              </div>
+              <button class="btn btn-primary btn-lg" id="btn-run-now">
+                Start Logo Removal
+              </button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 2: BATCH & QUEUE ==================== -->
+      <section id="view-queue" class="view">
+        <div class="queue-layout">
+          <!-- Batch Stager -->
+          <div class="card batch-card">
+            <div class="card-title-row">
+              <div>
+                <h3>Batch Video Stager</h3>
+                <p class="muted small">Queue multiple clips with a shared logo box or custom per-clip boxes.</p>
+              </div>
+              <div class="batch-actions">
+                <button class="btn btn-secondary btn-sm" id="btn-batch-add-files">
+                  + Add Videos / Folder
+                </button>
+                <button class="btn btn-ghost btn-sm" id="btn-batch-clear">Clear Staged</button>
+                <button class="btn btn-primary btn-sm" id="btn-batch-enqueue-all" disabled>
+                  Enqueue All (<span id="batch-count">0</span>)
+                </button>
+              </div>
+            </div>
+
+            <div class="batch-options">
+              <label class="switch-label">
+                <input type="checkbox" id="batch-scale-box" checked />
+                <span>Auto-scale shared box proportionally if clip resolutions differ</span>
+              </label>
+            </div>
+
+            <div id="batch-list" class="batch-list">
+              <div class="empty-inline">
+                No videos staged yet. Click <strong>+ Add Videos / Folder</strong> or use <strong>+ Add to Batch</strong> from the Studio Editor.
+              </div>
+            </div>
+          </div>
+
+          <!-- Active & Historical Job Queue -->
+          <div class="card jobs-card">
+            <div class="card-title-row">
+              <div>
+                <h3>Processing Queue &amp; History</h3>
+                <p class="muted small">Jobs execute sequentially on your GPU so VRAM never collides.</p>
+              </div>
+              <button class="btn btn-ghost btn-sm" id="btn-refresh-jobs">Refresh</button>
+            </div>
+            <div id="jobs-list" class="jobs-list">
+              <div class="empty-inline">No jobs yet.</div>
+            </div>
+          </div>
+
+          <!-- Live Console Output -->
+          <div class="card logs-card">
+            <div class="card-title-row">
+              <h3>Live Job Log <span id="log-job-label" class="muted small"></span></h3>
+              <button class="btn btn-ghost btn-xs" id="btn-copy-logs">Copy Log</button>
+            </div>
+            <pre id="job-log-output" class="log-terminal">Select or start a job to inspect live ProPainter &amp; ffmpeg output...</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 3: BEFORE / AFTER COMPARE ==================== -->
+      <section id="view-compare" class="view">
+        <div class="compare-layout">
+          <div class="card compare-toolbar-card">
+            <div class="compare-header-row">
+              <div class="compare-select-wrap">
+                <label for="compare-job-select">Completed Job:</label>
+                <select id="compare-job-select">
+                  <option value="">-- Select a completed job --</option>
+                </select>
+              </div>
+              <div class="segmented" id="compare-mode-seg">
+                <button class="seg-btn active" data-cmode="wipe">Split Wipe</button>
+                <button class="seg-btn" data-cmode="side">Side by Side</button>
+                <button class="seg-btn" data-cmode="output">Result Only</button>
+              </div>
+              <div class="compare-actions">
+                <button class="btn btn-secondary btn-sm" id="btn-compare-open-folder" disabled>Open Folder</button>
+                <a class="btn btn-primary btn-sm disabled" id="btn-compare-download" href="#" download>Download MP4</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="card compare-stage-card">
+            <div id="compare-empty" class="empty-stage">
+              <h3>No completed output selected</h3>
+              <p>Finish a full run or a 3-second test clip, then inspect Original vs. Delogoed right here.</p>
+            </div>
+
+            <div id="compare-player-wrap" class="compare-player-wrap hidden" data-mode="wipe">
+              <div class="compare-viewport" id="compare-viewport">
+                <div class="video-layer after-layer">
+                  <span class="layer-tag after-tag">Delogoed</span>
+                  <video id="vid-after" playsinline preload="auto"></video>
+                </div>
+                <div class="video-layer before-layer" id="before-layer">
+                  <span class="layer-tag before-tag">Original</span>
+                  <video id="vid-before" playsinline muted preload="auto"></video>
+                </div>
+                <div class="wipe-handle" id="wipe-handle">
+                  <div class="wipe-knob">◄ ►</div>
+                </div>
+              </div>
+
+              <div class="player-controls">
+                <button class="btn btn-primary btn-sm" id="btn-cmp-play">Play</button>
+                <button class="btn btn-ghost btn-sm" id="btn-cmp-step-back" title="Back 1 frame">-1f</button>
+                <button class="btn btn-ghost btn-sm" id="btn-cmp-step-fwd" title="Forward 1 frame">+1f</button>
+                <input id="cmp-scrubber" type="range" min="0" max="100" step="0.01" value="0" />
+                <span id="cmp-time" class="mono small">00:00.0</span>
+                <label class="toggle-inline">
+                  <input type="checkbox" id="cmp-loop" checked />
+                  <span>Loop</span>
+                </label>
+              </div>
+            </div>
+
+            <div id="compare-stats-bar" class="compare-stats-bar hidden"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Local Filesystem Browser Modal -->
+  <div id="browser-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="modal-backdrop"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="modal-title">Browse Local Files</h3>
+        <button class="btn btn-ghost btn-xs" id="btn-modal-close">✕</button>
+      </div>
+      <div class="modal-shortcuts" id="modal-shortcuts"></div>
+      <div class="modal-path-bar">
+        <button class="btn btn-ghost btn-xs" id="btn-modal-up">↑ Up</button>
+        <input id="modal-path-input" type="text" />
+        <button class="btn btn-secondary btn-xs" id="btn-modal-go">Go</button>
+      </div>
+      <div class="modal-list" id="modal-list"></div>
+      <div class="modal-footer">
+        <span id="modal-hint" class="muted small"></span>
+        <div class="modal-footer-btns">
+          <button class="btn btn-secondary btn-sm hidden" id="btn-modal-add-folder">Add All Videos in Folder</button>
+          <button class="btn btn-primary btn-sm hidden" id="btn-modal-select-dir">Use This Folder</button>
+          <button class="btn btn-primary btn-sm hidden" id="btn-modal-confirm-multi">Add Selected (<span id="modal-sel-count">0</span>)</button>
+          <button class="btn btn-ghost btn-sm" id="btn-modal-cancel">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast notifications -->
+  <div id="toast-stack" class="toast-stack"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
